@@ -129,16 +129,30 @@
 }
 - (void)alert:(NSString *)t {
     dispatch_async(dispatch_get_main_queue(), ^{
+        self.title = @"Galerie";
         UIAlertController *a = [UIAlertController alertControllerWithTitle:nil message:t preferredStyle:UIAlertControllerStyleAlert];
         [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:a animated:YES completion:nil];
     });
 }
+- (void)wait:(NSString *)ssid pass:(NSString *)pass try:(int)n {
+    void (^again)(void) = ^{
+        if (n >= 10) { [self alert:[NSString stringWithFormat:@"Les lunettes ne confirment pas leur Wi-Fi (%@). Redémarre-les et réessaie.", ssid]]; return; }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self wait:ssid pass:pass try:n + 1]; });
+    };
+    [QCSDKCmdCreator getDeviceWifiIPSuccess:^(NSString *ip) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!ip.length) { again(); return; }
+            UIPasteboard.generalPasteboard.string = pass;
+            [self alert:[NSString stringWithFormat:@"Wi-Fi prêt. Dans Réglages > Wi-Fi, rejoins :\n%@\nMot de passe (copié) : %@\n\nReviens ici et touche 2. Charger", ssid, pass]];
+        });
+    } failed:^{ dispatch_async(dispatch_get_main_queue(), again); }];
+}
 - (void)openWifi {
+    self.title = @"Ouverture…";
     [QCSDKCmdCreator openWifiWithMode:QCOperatorDeviceModeTransfer success:^(NSString *ssid, NSString *pass) {
-        dispatch_async(dispatch_get_main_queue(), ^{ UIPasteboard.generalPasteboard.string = pass; });
-        [self alert:[NSString stringWithFormat:@"Dans Réglages > Wi-Fi, rejoins :\n%@\nMot de passe (copié) : %@\n\nReviens ici et touche 2. Charger", ssid, pass]];
-    } fail:^(NSInteger code) { [self alert:@"Impossible d'ouvrir le Wi-Fi. Connecte d'abord les lunettes."]; }];
+        dispatch_async(dispatch_get_main_queue(), ^{ [self wait:ssid pass:pass try:1]; });
+    } fail:^(NSInteger code) { [self alert:[NSString stringWithFormat:@"Impossible d'ouvrir le Wi-Fi (%ld). Reconnecte les lunettes.", (long)code]]; }];
 }
 - (NSURLRequest *)request:(NSString *)name ip:(NSString *)ip {
     NSString *path = [name stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLPathAllowedCharacterSet];
