@@ -14,6 +14,10 @@ targets:
       properties:
         NSBluetoothAlwaysUsageDescription: Connexion aux lunettes
         UILaunchScreen: {}
+        NSLocalNetworkUsageDescription: Recevoir les fichiers des lunettes
+        NSPhotoLibraryAddUsageDescription: Enregistrer les photos des lunettes
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: ci.rogre.lunettes
       OTHER_LDFLAGS: -ObjC

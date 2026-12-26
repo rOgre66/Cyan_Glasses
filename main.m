@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <CoreBluetooth/CoreBluetooth.h>
+#import <QuickLook/QuickLook.h>
 #import <QCSDK/QCSDKManager.h>
 #import <QCSDK/QCSDKCmdCreator.h>
 
@@ -109,6 +110,81 @@
 }
 @end
 
+@interface Gallery : UITableViewController <QLPreviewControllerDataSource>
+@property NSArray *files;
+@property NSString *ip;
+@property NSURL *local;
+@end
+@implementation Gallery
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"Galerie";
+    self.files = @[];
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"1. Wi-Fi" style:UIBarButtonItemStylePlain target:self action:@selector(openWifi)];
+    self.navigationItem.rightBarButtonItems = @[
+        [[UIBarButtonItem alloc] initWithTitle:@"2. Charger" style:UIBarButtonItemStylePlain target:self action:@selector(load)],
+        [[UIBarButtonItem alloc] initWithTitle:@"Fin" style:UIBarButtonItemStylePlain target:self action:@selector(stop)]];
+}
+- (void)alert:(NSString *)t {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:nil message:t preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:a animated:YES completion:nil];
+    });
+}
+- (void)openWifi {
+    [QCSDKCmdCreator openWifiWithMode:QCOperatorDeviceModeTransfer success:^(NSString *ssid, NSString *pass) {
+        dispatch_async(dispatch_get_main_queue(), ^{ UIPasteboard.generalPasteboard.string = pass; });
+        [self alert:[NSString stringWithFormat:@"Dans Réglages > Wi-Fi, rejoins :\n%@\nMot de passe (copié) : %@\n\nReviens ici et touche 2. Charger", ssid, pass]];
+    } fail:^(NSInteger code) { [self alert:@"Impossible d'ouvrir le Wi-Fi. Connecte d'abord les lunettes."]; }];
+}
+- (void)get:(NSString *)name done:(void (^)(NSData *))done {
+    NSString *path = [name stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLPathAllowedCharacterSet];
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"http://%@/files/%@", self.ip, path]];
+    [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+        if (e || ((NSHTTPURLResponse *)r).statusCode != 200) { [self alert:[NSString stringWithFormat:@"Échec (%@). Vérifie le Wi-Fi des lunettes.", self.ip]]; return; }
+        dispatch_async(dispatch_get_main_queue(), ^{ done(d); });
+    }] resume];
+}
+- (void)load {
+    [QCSDKCmdCreator getDeviceWifiIPSuccess:^(NSString *ip) {
+        if (!ip.length) { [self alert:@"Adresse des lunettes introuvable, réessaie"]; return; }
+        self.ip = ip;
+        [self get:@"media.config" done:^(NSData *d) {
+            NSString *text = [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding];
+            NSMutableArray *list = [NSMutableArray new];
+            for (NSString *line in [text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+                NSString *n = [line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+                if (n.length) [list addObject:n];
+            }
+            self.files = list;
+            [self.tableView reloadData];
+            if (!list.count) [self alert:@"Aucun fichier"];
+        }];
+    } failed:^{ [self alert:@"Adresse des lunettes introuvable, réessaie"]; }];
+}
+- (void)stop { [QCSDKCmdCreator setDeviceMode:QCOperatorDeviceModeTransferStop success:^{} fail:^(NSInteger c) {}]; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return self.files.count; }
+- (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)i {
+    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    c.textLabel.text = self.files[i.row];
+    return c;
+}
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)i {
+    [t deselectRowAtIndexPath:i animated:YES];
+    NSString *name = self.files[i.row];
+    [self get:name done:^(NSData *d) {
+        self.local = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:name.lastPathComponent]];
+        [d writeToURL:self.local atomically:YES];
+        QLPreviewController *q = [QLPreviewController new];
+        q.dataSource = self;
+        [self presentViewController:q animated:YES completion:nil];
+    }];
+}
+- (NSInteger)numberOfPreviewItemsInPreviewController:(QLPreviewController *)c { return 1; }
+- (id<QLPreviewItem>)previewController:(QLPreviewController *)c previewItemAtIndex:(NSInteger)i { return self.local; }
+@end
+
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic) UIWindow *window;
 @end
@@ -120,8 +196,8 @@
     NSArray *icons = @[@"house.fill", @"video.fill", @"photo.fill", @"sparkles"];
     NSMutableArray *pages = [NSMutableArray new];
     for (int i = 0; i < 4; i++) {
-        UIViewController *page = i == 0 ? [VC new] : [UIViewController new];
-        if (i > 0) {
+        UIViewController *page = i == 0 ? [VC new] : i == 2 ? [[UINavigationController alloc] initWithRootViewController:[Gallery new]] : [UIViewController new];
+        if (i == 1 || i == 3) {
             UILabel *soon = [[UILabel alloc] initWithFrame:UIScreen.mainScreen.bounds];
             soon.text = @"Bientôt disponible";
             soon.textColor = UIColor.lightGrayColor;
