@@ -7,6 +7,7 @@
 @property CBCentralManager *bt;
 @property CBPeripheral *glasses;
 @property UILabel *status;
+@property BOOL filming;
 @end
 
 @implementation VC
@@ -43,6 +44,7 @@
         self.status,
         [self button:@"Connecter" icon:@"antenna.radiowaves.left.and.right" main:YES action:@selector(scan)],
         [self button:@"Prendre une photo" icon:@"camera.fill" main:NO action:@selector(photo)],
+        [self button:@"Filmer / Arrêter" icon:@"video.fill" main:NO action:@selector(video)],
         [self button:@"Batterie" icon:@"battery.75" main:NO action:@selector(battery)]]];
     s.axis = UILayoutConstraintAxisVertical;
     s.spacing = 16;
@@ -83,6 +85,13 @@
     [QCSDKCmdCreator getDeviceBattery:^(NSInteger level, BOOL charging) {
         [self say:[NSString stringWithFormat:@"Batterie : %ld %%", (long)level]];
     } fail:^{ [self say:@"Batterie illisible"]; }];
+}
+- (void)video {
+    BOOL start = !self.filming;
+    [QCSDKCmdCreator setDeviceMode:start ? QCOperatorDeviceModeVideo : QCOperatorDeviceModeVideoStop success:^{
+        self.filming = start;
+        [self say:start ? @"Enregistrement en cours…" : @"Vidéo arrêtée"];
+    } fail:^(NSInteger code) { [self say:[NSString stringWithFormat:@"Erreur vidéo %ld", (long)code]]; }];
 }
 - (void)photo {
     [QCSDKCmdCreator setDeviceMode:QCOperatorDeviceModePhoto success:^{
