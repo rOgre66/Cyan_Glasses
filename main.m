@@ -138,19 +138,29 @@
         [self alert:[NSString stringWithFormat:@"Dans Réglages > Wi-Fi, rejoins :\n%@\nMot de passe (copié) : %@\n\nReviens ici et touche 2. Charger", ssid, pass]];
     } fail:^(NSInteger code) { [self alert:@"Impossible d'ouvrir le Wi-Fi. Connecte d'abord les lunettes."]; }];
 }
-- (void)get:(NSString *)name done:(void (^)(NSData *))done {
+- (NSURLRequest *)request:(NSString *)name ip:(NSString *)ip {
     NSString *path = [name stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLPathAllowedCharacterSet];
-    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"http://%@/files/%@", self.ip, path]];
-    [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
-        if (e || ((NSHTTPURLResponse *)r).statusCode != 200) { [self alert:[NSString stringWithFormat:@"Échec (%@). Vérifie le Wi-Fi des lunettes.", self.ip]]; return; }
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"http://%@/files/%@", ip, path]];
+    NSMutableURLRequest *q = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:8];
+    q.allowsCellularAccess = NO;
+    return q;
+}
+- (void)get:(NSString *)name done:(void (^)(NSData *))done {
+    [[NSURLSession.sharedSession dataTaskWithRequest:[self request:name ip:self.ip] completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+        if (e || ((NSHTTPURLResponse *)r).statusCode != 200) { [self alert:[NSString stringWithFormat:@"Échec : %@", e.localizedDescription ?: @"fichier refusé"]]; return; }
         dispatch_async(dispatch_get_main_queue(), ^{ done(d); });
     }] resume];
 }
-- (void)load {
-    [QCSDKCmdCreator getDeviceWifiIPSuccess:^(NSString *ip) {
-        if (!ip.length) { [self alert:@"Adresse des lunettes introuvable, réessaie"]; return; }
-        self.ip = ip;
-        [self get:@"media.config" done:^(NSData *d) {
+- (void)probe:(NSArray *)ips index:(NSUInteger)i log:(NSString *)log {
+    if (i >= ips.count) { [self alert:[@"Lunettes injoignables.\n" stringByAppendingString:log]]; return; }
+    [[NSURLSession.sharedSession dataTaskWithRequest:[self request:@"media.config" ip:ips[i]] completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (e || ((NSHTTPURLResponse *)r).statusCode != 200) {
+                NSString *why = e.localizedDescription ?: [NSString stringWithFormat:@"code %ld", (long)((NSHTTPURLResponse *)r).statusCode];
+                [self probe:ips index:i + 1 log:i == 0 ? [NSString stringWithFormat:@"%@ : %@", ips[0], why] : log];
+                return;
+            }
+            self.ip = ips[i];
             NSString *text = [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding];
             NSMutableArray *list = [NSMutableArray new];
             for (NSString *line in [text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
@@ -160,8 +170,17 @@
             self.files = list;
             [self.tableView reloadData];
             if (!list.count) [self alert:@"Aucun fichier"];
-        }];
-    } failed:^{ [self alert:@"Adresse des lunettes introuvable, réessaie"]; }];
+        });
+    }] resume];
+}
+- (void)search:(NSString *)first {
+    NSMutableArray *ips = [NSMutableArray new];
+    if (first.length) [ips addObject:first];
+    [ips addObjectsFromArray:@[@"192.168.31.1", @"192.168.43.1", @"192.168.4.1", @"192.168.123.1", @"192.168.137.1", @"192.168.100.1", @"192.168.1.1", @"192.168.0.1"]];
+    dispatch_async(dispatch_get_main_queue(), ^{ [self probe:ips index:0 log:@""]; });
+}
+- (void)load {
+    [QCSDKCmdCreator getDeviceWifiIPSuccess:^(NSString *ip) { [self search:ip]; } failed:^{ [self search:nil]; }];
 }
 - (void)stop { [QCSDKCmdCreator setDeviceMode:QCOperatorDeviceModeTransferStop success:^{} fail:^(NSInteger c) {}]; }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return self.files.count; }
