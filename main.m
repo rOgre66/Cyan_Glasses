@@ -8,6 +8,7 @@
 @property CBPeripheral *glasses;
 @property UILabel *status;
 @property BOOL filming;
+@property BOOL recording;
 @end
 
 @implementation VC
@@ -45,7 +46,7 @@
         [self button:@"Connecter" icon:@"antenna.radiowaves.left.and.right" main:YES action:@selector(scan)],
         [self button:@"Prendre une photo" icon:@"camera.fill" main:NO action:@selector(photo)],
         [self button:@"Filmer / Arrêter" icon:@"video.fill" main:NO action:@selector(video)],
-        [self button:@"Retrouver mes lunettes" icon:@"location.fill" main:NO action:@selector(find)]]];
+        [self button:@"Audio / Arrêter" icon:@"mic.fill" main:NO action:@selector(audio)]]];
     s.axis = UILayoutConstraintAxisVertical;
     s.spacing = 16;
     s.translatesAutoresizingMaskIntoConstraints = NO;
@@ -94,10 +95,12 @@
         [self say:start ? @"Enregistrement en cours…" : @"Vidéo arrêtée"];
     } fail:^(NSInteger code) { [self say:[NSString stringWithFormat:@"Erreur vidéo %ld", (long)code]]; }];
 }
-- (void)find {
-    [QCSDKCmdCreator setDeviceMode:QCOperatorDeviceModeFindDevice success:^{
-        [self say:@"Signal envoyé aux lunettes"];
-    } fail:^(NSInteger code) { [self say:[NSString stringWithFormat:@"Erreur %ld", (long)code]]; }];
+- (void)audio {
+    BOOL start = !self.recording;
+    [QCSDKCmdCreator setDeviceMode:start ? QCOperatorDeviceModeAudio : QCOperatorDeviceModeAudioStop success:^{
+        self.recording = start;
+        [self say:start ? @"Audio en cours…" : @"Audio arrêté"];
+    } fail:^(NSInteger code) { [self say:[NSString stringWithFormat:@"Erreur audio %ld", (long)code]]; }];
 }
 - (void)photo {
     [QCSDKCmdCreator setDeviceMode:QCOperatorDeviceModePhoto success:^{
