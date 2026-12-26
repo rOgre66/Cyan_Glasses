@@ -45,7 +45,7 @@
         [self button:@"Connecter" icon:@"antenna.radiowaves.left.and.right" main:YES action:@selector(scan)],
         [self button:@"Prendre une photo" icon:@"camera.fill" main:NO action:@selector(photo)],
         [self button:@"Filmer / Arrêter" icon:@"video.fill" main:NO action:@selector(video)],
-        [self button:@"Batterie" icon:@"battery.75" main:NO action:@selector(battery)]]];
+        [self button:@"Retrouver mes lunettes" icon:@"location.fill" main:NO action:@selector(find)]]];
     s.axis = UILayoutConstraintAxisVertical;
     s.spacing = 16;
     s.translatesAutoresizingMaskIntoConstraints = NO;
@@ -75,7 +75,8 @@
 }
 - (void)centralManager:(CBCentralManager *)c didConnectPeripheral:(CBPeripheral *)p {
     [[QCSDKManager shareInstance] addPeripheral:p finished:^(BOOL ok) {
-        [self say:ok ? @"Connecté" : @"Échec de l'initialisation"];
+        if (ok) { dispatch_async(dispatch_get_main_queue(), ^{ [self battery]; }); }
+        else [self say:@"Échec de l'initialisation"];
     }];
 }
 - (void)centralManager:(CBCentralManager *)c didFailToConnectPeripheral:(CBPeripheral *)p error:(NSError *)e {
@@ -83,7 +84,7 @@
 }
 - (void)battery {
     [QCSDKCmdCreator getDeviceBattery:^(NSInteger level, BOOL charging) {
-        [self say:[NSString stringWithFormat:@"Batterie : %ld %%", (long)level]];
+        [self say:[NSString stringWithFormat:@"Connecté · Batterie : %ld %%", (long)level]];
     } fail:^{ [self say:@"Batterie illisible"]; }];
 }
 - (void)video {
@@ -92,6 +93,11 @@
         self.filming = start;
         [self say:start ? @"Enregistrement en cours…" : @"Vidéo arrêtée"];
     } fail:^(NSInteger code) { [self say:[NSString stringWithFormat:@"Erreur vidéo %ld", (long)code]]; }];
+}
+- (void)find {
+    [QCSDKCmdCreator setDeviceMode:QCOperatorDeviceModeFindDevice success:^{
+        [self say:@"Signal envoyé aux lunettes"];
+    } fail:^(NSInteger code) { [self say:[NSString stringWithFormat:@"Erreur %ld", (long)code]]; }];
 }
 - (void)photo {
     [QCSDKCmdCreator setDeviceMode:QCOperatorDeviceModePhoto success:^{
