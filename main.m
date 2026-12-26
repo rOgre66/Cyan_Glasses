@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <CoreBluetooth/CoreBluetooth.h>
 #import <QuickLook/QuickLook.h>
+#import <QuickLookThumbnailing/QuickLookThumbnailing.h>
 #import <QCSDK/QCSDKManager.h>
 #import <QCSDK/QCSDKCmdCreator.h>
 
@@ -114,6 +115,7 @@
 @property NSArray *files;
 @property NSString *ip;
 @property NSURL *local;
+@property NSMutableDictionary *thumbs;
 @end
 @implementation Gallery
 - (void)viewDidLoad {
@@ -168,9 +170,31 @@
                 if (n.length) [list addObject:n];
             }
             self.files = list;
+            self.thumbs = [NSMutableDictionary new];
+            self.tableView.rowHeight = 92;
             [self.tableView reloadData];
+            [self thumb:0 list:list];
             if (!list.count) [self alert:@"Aucun fichier"];
         });
+    }] resume];
+}
+- (void)thumb:(NSUInteger)i list:(NSArray *)list {
+    if (list != self.files || i >= list.count) return;
+    NSString *name = list[i];
+    if ([name.pathExtension.lowercaseString isEqualToString:@"opus"]) { [self thumb:i + 1 list:list]; return; }
+    [[NSURLSession.sharedSession dataTaskWithRequest:[self request:name ip:self.ip] completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+        if (e || ((NSHTTPURLResponse *)r).statusCode != 200) { dispatch_async(dispatch_get_main_queue(), ^{ [self thumb:i + 1 list:list]; }); return; }
+        NSURL *file = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:name.lastPathComponent]];
+        [d writeToURL:file atomically:YES];
+        QLThumbnailGenerationRequest *q = [[QLThumbnailGenerationRequest alloc] initWithFileAtURL:file size:CGSizeMake(72, 72) scale:3 representationTypes:QLThumbnailGenerationRequestRepresentationTypeThumbnail];
+        [QLThumbnailGenerator.sharedGenerator generateBestRepresentationForRequest:q completionHandler:^(QLThumbnailRepresentation *t, NSError *err) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (list != self.files) return;
+                if (t) self.thumbs[name] = t.UIImage;
+                [self.tableView reloadData];
+                [self thumb:i + 1 list:list];
+            });
+        }];
     }] resume];
 }
 - (void)search:(NSString *)first {
@@ -186,7 +210,10 @@
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return self.files.count; }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)i {
     UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-    c.textLabel.text = self.files[i.row];
+    NSString *name = self.files[i.row];
+    c.textLabel.text = name;
+    BOOL audio = [name.pathExtension.lowercaseString isEqualToString:@"opus"];
+    c.imageView.image = self.thumbs[name] ?: [UIImage systemImageNamed:audio ? @"waveform" : @"photo"];
     return c;
 }
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)i {
