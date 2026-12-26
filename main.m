@@ -10,32 +10,48 @@
 @end
 
 @implementation VC
-- (UIButton *)button:(NSString *)title action:(SEL)action {
-    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-    [b setTitle:title forState:UIControlStateNormal];
-    b.titleLabel.font = [UIFont boldSystemFontOfSize:22];
+#define RGB(x) [UIColor colorWithRed:(((x)>>16)&255)/255.0 green:(((x)>>8)&255)/255.0 blue:((x)&255)/255.0 alpha:1]
+- (UIButton *)button:(NSString *)title icon:(NSString *)icon main:(BOOL)isMain action:(SEL)action {
+    UIButtonConfiguration *c = [UIButtonConfiguration filledButtonConfiguration];
+    c.title = title;
+    c.image = [UIImage systemImageNamed:icon];
+    c.imagePadding = 10;
+    c.baseBackgroundColor = isMain ? RGB(0xC6F45D) : RGB(0x242833);
+    c.baseForegroundColor = isMain ? RGB(0x0D0F13) : RGB(0xF5F6F8);
+    c.background.cornerRadius = 18;
+    c.cornerStyle = UIButtonConfigurationCornerStyleFixed;
+    UIButton *b = [UIButton buttonWithConfiguration:c primaryAction:nil];
     [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    [b.heightAnchor constraintEqualToConstant:isMain ? 72 : 60].active = YES;
     return b;
+}
+- (UILabel *)label:(NSString *)t size:(CGFloat)size color:(UIColor *)color {
+    UILabel *l = [UILabel new];
+    l.text = t;
+    l.textColor = color;
+    l.font = [UIFont boldSystemFontOfSize:size];
+    l.numberOfLines = 0;
+    return l;
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = UIColor.systemBackgroundColor;
-    self.status = [UILabel new];
-    self.status.numberOfLines = 0;
-    self.status.textAlignment = NSTextAlignmentCenter;
-    self.status.text = @"Allume les lunettes puis touche Connecter";
-    UIStackView *s = [[UIStackView alloc] initWithArrangedSubviews:@[self.status,
-        [self button:@"Connecter" action:@selector(scan)],
-        [self button:@"Batterie" action:@selector(battery)],
-        [self button:@"Photo" action:@selector(photo)]]];
+    self.view.backgroundColor = RGB(0x0D0F13);
+    self.status = [self label:@"Allume les lunettes puis touche Connecter" size:18 color:RGB(0xC6F45D)];
+    UIStackView *s = [[UIStackView alloc] initWithArrangedSubviews:@[
+        [self label:@"Mes lunettes" size:15 color:RGB(0xA4ABB8)],
+        [self label:@"Bonjour" size:34 color:RGB(0xF5F6F8)],
+        self.status,
+        [self button:@"Connecter" icon:@"antenna.radiowaves.left.and.right" main:YES action:@selector(scan)],
+        [self button:@"Prendre une photo" icon:@"camera.fill" main:NO action:@selector(photo)],
+        [self button:@"Batterie" icon:@"battery.75" main:NO action:@selector(battery)]]];
     s.axis = UILayoutConstraintAxisVertical;
-    s.spacing = 32;
+    s.spacing = 16;
     s.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:s];
     [NSLayoutConstraint activateConstraints:@[
-        [s.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
-        [s.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24],
-        [s.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24]]];
+        [s.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:24],
+        [s.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:20],
+        [s.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-20]]];
     self.bt = [[CBCentralManager alloc] initWithDelegate:self queue:nil];
 }
 - (void)say:(NSString *)t { dispatch_async(dispatch_get_main_queue(), ^{ self.status.text = t; }); }
@@ -81,7 +97,28 @@
 @implementation AppDelegate
 - (BOOL)application:(UIApplication *)a didFinishLaunchingWithOptions:(NSDictionary *)o {
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    self.window.rootViewController = [VC new];
+    UITabBarController *tabs = [UITabBarController new];
+    NSArray *names = @[@"Accueil", @"Direct", @"Galerie", @"Assistant"];
+    NSArray *icons = @[@"house.fill", @"video.fill", @"photo.fill", @"sparkles"];
+    NSMutableArray *pages = [NSMutableArray new];
+    for (int i = 0; i < 4; i++) {
+        UIViewController *page = i == 0 ? [VC new] : [UIViewController new];
+        if (i > 0) {
+            UILabel *soon = [[UILabel alloc] initWithFrame:UIScreen.mainScreen.bounds];
+            soon.text = @"Bientôt disponible";
+            soon.textColor = UIColor.lightGrayColor;
+            soon.textAlignment = NSTextAlignmentCenter;
+            page.view.backgroundColor = UIColor.blackColor;
+            [page.view addSubview:soon];
+        }
+        page.tabBarItem = [[UITabBarItem alloc] initWithTitle:nil image:[UIImage systemImageNamed:icons[i]] tag:i];
+        page.tabBarItem.accessibilityLabel = names[i];
+        [pages addObject:page];
+    }
+    tabs.viewControllers = pages;
+    tabs.tabBar.tintColor = [UIColor colorWithRed:0.78 green:0.96 blue:0.36 alpha:1];
+    self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    self.window.rootViewController = tabs;
     [self.window makeKeyAndVisible];
     return YES;
 }
