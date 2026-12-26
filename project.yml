@@ -1,0 +1,20 @@
+name: Lunettes
+targets:
+  Lunettes:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources: [main.m]
+    dependencies:
+      - framework: QCSDK.framework
+        embed: false
+      - sdk: CoreBluetooth.framework
+    info:
+      path: Info.plist
+      properties:
+        NSBluetoothAlwaysUsageDescription: Connexion aux lunettes
+        UILaunchScreen: {}
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: ci.rogre.lunettes
+      OTHER_LDFLAGS: -ObjC
+      FRAMEWORK_SEARCH_PATHS: $(SRCROOT)
