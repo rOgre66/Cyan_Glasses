@@ -44,12 +44,13 @@
 }
 - (void)scan {
     if (self.bt.state != CBManagerStatePoweredOn) return;
-    [self say:@"Recherche de V03…"];
+    [self say:@"Recherche de CS2503…"];
     [self.bt scanForPeripheralsWithServices:nil options:nil];
 }
 - (void)centralManager:(CBCentralManager *)c didDiscoverPeripheral:(CBPeripheral *)p advertisementData:(NSDictionary *)d RSSI:(NSNumber *)r {
     NSString *name = d[CBAdvertisementDataLocalNameKey] ?: p.name;
-    if (![name.uppercaseString containsString:@"V03"]) return;
+    if (name) [self say:[NSString stringWithFormat:@"Recherche… vu : %@", name]];
+    if (![name.uppercaseString containsString:@"CS2503"]) return;
     [c stopScan];
     self.glasses = p;
     [c connectPeripheral:p options:nil];
